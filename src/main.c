@@ -1,4 +1,5 @@
 #include "sonic_engine.h"
+#include "sonic_sprites.h"
 
 void update_game(void)
 {
@@ -93,11 +94,9 @@ void loop(void) { update_game(); draw_game(); }
 void jo_main(void)
 {
     int i;
-    char fn[16];
     jo_core_init(JO_COLOR_Blue);
     for (i = 0; i < 32; i++) {
-        jo_sprintf(fn, "SONIC%d.BIN", i);
-        sprites[i] = jo_sprite_add_rgb("SPRITES", fn, JO_COLOR_Transparent);
+        sprites[i] = jo_sprite_add_rgb(sonic_frames[i], 48, 48);
     }
     load_act(0);
     jo_core_add_callback(loop);
