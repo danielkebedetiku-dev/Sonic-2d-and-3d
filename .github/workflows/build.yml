@@ -24,8 +24,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential xorriso imagemagick python3-pil
 
-      - name: Klipp ut och lägg alla Sonic-sprites i en enda rad (SONIC.TGA)
+      - name: Förbered projektmall och klipp ut Sonic-sprites (SONIC.TGA)
         run: |
+          cp -r "jo_engine/Samples/demo - minimal" jo_engine/Projects/SonicEngine
           mkdir -p jo_engine/Projects/SonicEngine/cd/SPRITES
           python3 - << 'EOF'
           import glob, subprocess
@@ -94,8 +95,8 @@ jobs:
           cp Makefile jo_engine/Projects/SonicEngine/
           
           cd jo_engine/Projects/SonicEngine
-          chmod +x ../../Compiler/LINUX/compile.sh
-          ./../../Compiler/LINUX/compile.sh
+          chmod +x compile.sh
+          ./compile.sh
 
       - name: Ladda upp färdig Saturn-ROM
         uses: actions/upload-artifact@v4
