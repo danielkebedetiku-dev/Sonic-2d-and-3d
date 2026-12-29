@@ -3,9 +3,7 @@ name: Build Sega Saturn Sonic Engine
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
-  workflow_dispatch: # Gör att du kan starta bygget manuellt i GitHub-appen på iOS
+  workflow_dispatch:
 
 jobs:
   build-saturn:
@@ -15,33 +13,98 @@ jobs:
       - name: Checka ut din kod
         uses: actions/checkout@v4
 
-      - name: Installera systemverktyg för kompilering
+      - name: Installera systemverktyg, Python & ImageMagick
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential wget unzip xorriso p7zip-full libmpc-dev libmpfr-dev libgmp-dev texinfo
+          sudo apt-get install -y build-essential wget unzip xorriso p7zip-full libmpc-dev libmpfr-dev libgmp-dev texinfo imagemagick python3-pil
 
       - name: Ladda ner senaste Jo Engine
         run: |
           git clone --depth 1 https://github.com /tmp/joengine
 
-      - name: Cachea SH-2 kompilatorn (gör framtida byggen snabba)
+      - name: Cachea SH-2 kompilatorn
         id: cache-toolchain
         uses: actions/cache@v4
         with:
           path: /tmp/joengine/Compiler/LINUX
           key: sh2-toolchain-v1
 
-      - name: Bygg SH-2 Toolchain (körs bara första gången)
+      - name: Bygg SH-2 Toolchain (bara första gången)
         if: steps.cache-toolchain.outputs.cache-hit != 'true'
         run: |
           cd /tmp/joengine/Compiler/LINUX
           chmod +x build_toolchain.sh
           ./build_toolchain.sh
 
+      - name: Splittra varje Sonic-sprite automatiskt (Ezgif-stil)
+        run: |
+          mkdir -p /tmp/joengine/Projects/SonicEngine/cd/SPRITES
+          python3 - << 'EOF'
+          import os, glob, subprocess
+          from PIL import Image
+
+          # Hitta din uppladdade PNG-fil oavsett vad den heter
+          files = glob.glob("cd/SPRITES/*.png") + glob.glob("cd/SPRITES/*.PNG")
+          img_path = files[0]
+          img = Image.open(img_path).convert("RGB")
+          w, h = img.size
+
+          # Klipp bort den röda vänsterkanten (x < 115), blå topp (y < 100) och gula botten (y > 1360)
+          play_area = img.crop((115, 100, w - 10, 1360))
+          pw, ph = play_area.size
+          bg_color = play_area.getpixel((5, 5))
+
+          # Hitta alla fristående sprites via flood-fill / bounding boxes
+          visited = [[False]*pw for _ in range(ph)]
+          sprites = []
+
+          for y in range(ph):
+              for x in range(pw):
+                  if not visited[y][x] and play_area.getpixel((x, y)) != bg_color:
+                      stack = [(x, y)]
+                      min_x, max_x, min_y, max_y = x, x, y, y
+                      visited[y][x] = True
+                      while stack:
+                          cx, cy = stack.pop()
+                          min_x, max_x = min(min_x, cx), max(max_x, cx)
+                          min_y, max_y = min(min_y, cy), max(max_y, cy)
+                          for dx, dy in [(-1,0),(1,0),(0,-1),(0,1),(-1,-1),(1,1),(-1,1),(1,-1)]:
+                              nx, ny = cx + dx, cy + dy
+                              if 0 <= nx < pw and 0 <= ny < ph and not visited[ny][nx]:
+                                  if play_area.getpixel((nx, ny)) != bg_color:
+                                      visited[ny][nx] = True
+                                      stack.append((nx, ny))
+                      # Filtrera bort små textrubriker och brus (behåll bara Sonic-sprites)
+                      sw, sh = max_x - min_x + 1, max_y - min_y + 1
+                      if 16 <= sw <= 64 and 20 <= sh <= 64:
+                          sprites.append((min_y // 40, min_x, min_y, max_x + 1, max_y + 1))
+
+          # Sortera rad för rad, vänster till höger
+          sprites.sort(key=lambda s: (s[0], s[1]))
+
+          # Spara varje sprite som 48x48 TGA med grön transparens (#00FF00)
+          for idx, (_, x1, y1, x2, y2) in enumerate(sprites):
+              crop = play_area.crop((x1, y1, x2, y2))
+              canvas = Image.new("RGB", (48, 48), (0, 255, 0))
+              # Byt bakgrundsfärg till grön
+              pixels = crop.load()
+              for py in range(crop.height):
+                  for px in range(crop.width):
+                      if pixels[px, py] == bg_color:
+                          pixels[px, py] = (0, 255, 0)
+              # Centrera Sonic i 48x48 rutan
+              ox = (48 - crop.width) // 2
+              oy = 48 - crop.height
+              canvas.paste(crop, (ox, oy))
+              tmp_png = f"/tmp/sonic_{idx}.png"
+              out_tga = f"/tmp/joengine/Projects/SonicEngine/cd/SPRITES/SONIC{idx}.TGA"
+              canvas.save(tmp_png)
+              subprocess.run(["convert", tmp_png, "-alpha", "off", "-type", "TrueColor", "-compress", "None", out_tga])
+          print(f"Skapade {len(sprites)} Sonic-sprites!")
+          EOF
+
       - name: Kompilera Sonic Engine
         run: |
-          # Kopiera din källkod till en projektmapp inuti Jo Engine
-          mkdir -p /tmp/joengine/Projects/SonicEngine
           cp -r src/* /tmp/joengine/Projects/SonicEngine/
           cp Makefile /tmp/joengine/Projects/SonicEngine/
           
@@ -50,7 +113,7 @@ jobs:
           make clean
           make
 
-      - name: Ladda upp färdig Saturn-ROM (Artifact)
+      - name: Ladda upp färdig Saturn-ROM
         uses: actions/upload-artifact@v4
         with:
           name: sonic-saturn-build
