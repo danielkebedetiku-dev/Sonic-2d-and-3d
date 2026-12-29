@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include "sonic_engine.h"
 
 void update_game(void)
@@ -94,8 +95,13 @@ void loop(void) { update_game(); draw_game(); }
 
 void jo_main(void)
 {
+    int i;
+    char fn[16];
     jo_core_init(JO_COLOR_Blue);
-    jo_sprite_add_tga_tileset("SPRITES", "SONIC.TGA", JO_COLOR_Green, 48, 48, sprites, 64);
+    for (i = 0; i < 32; i++) {
+        sprintf(fn, "SONIC%d.TGA", i);
+        sprites[i] = jo_sprite_add_tga("SPRITES", fn, JO_COLOR_Green);
+    }
     load_act(0);
     jo_core_add_callback(loop);
     jo_core_run();
