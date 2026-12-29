@@ -61,25 +61,35 @@ void update_game(void)
 
     spd = jo_fixed2int(JO_ABS(p1.gsp));
     p1.timer++;
-    if (p1.state == 3) p1.frame = 25 + ((p1.timer >> 1) % 4);
-    else if (p1.state == 4 || spd >= 10) p1.frame = 16 + ((p1.timer >> 1) % 4);
-    else if (p1.state == 1 || p1.state == 2) p1.frame = 20 + ((p1.timer >> 1) % 5);
-    else if (spd >= 6) p1.frame = 12 + ((p1.timer >> 1) % 4);
-    else if (spd > 0) p1.frame = 6 + ((p1.timer >> 2) % 6);
-    else p1.frame = 0;
+    if (p1.state == 3)
+        p1.frame = 52 + ((p1.timer >> 1) % 6);
+    else if (p1.state == 4 || spd >= 10)
+        p1.frame = 38 + ((p1.timer >> 1) % 4);
+    else if (p1.state == 1 || p1.state == 2)
+        p1.frame = 44 + ((p1.timer >> 1) % 5);
+    else if (spd >= 6)
+        p1.frame = 32 + ((p1.timer >> 1) % 4);
+    else if (spd > 0)
+        p1.frame = 20 + ((p1.timer >> 2) % 8);
+    else
+        p1.frame = 0;
+
+    if (p1.frame >= TOTAL_SONIC_FRAMES) p1.frame = 0;
 }
 
 void draw_game(void)
 {
     int bx, by, py, sx, sy, wx, wy;
+    unsigned short blk;
     for (by = 0; by <= 14; by++) {
         for (bx = 0; bx <= 20; bx++) {
             wx = ((p1.cam_x >> 4) + bx) << 4; wy = ((p1.cam_y >> 4) + by) << 4;
-            if (get_blk(wx, wy) & 0x03FF) {
+            blk = get_blk(wx, wy);
+            if ((blk & 0xC000) && (blk & 0x03FF)) {
                 sx = (bx << 4) - (p1.cam_x & 15); sy = (by << 4) - (p1.cam_y & 15);
                 for (py = JO_MAX(0, sy); py <= JO_MIN(223, sy + 15); py++)
                     jo_draw_background_line(JO_MAX(0, sx), py, JO_MIN(319, sx + 15), py,
-                        ((get_blk(wx, wy) & 0xC000) && !(get_blk(wx, wy - 16) & 0xC000) && py < sy + 4) ? c_top :
+                        (!(get_blk(wx, wy - 16) & 0xC000) && py < sy + 4) ? c_top :
                         ((((p1.cam_x >> 4) + bx + (p1.cam_y >> 4) + by) & 1) ? c_d1 : c_d2));
             }
         }
@@ -95,7 +105,7 @@ void jo_main(void)
 {
     int i;
     jo_core_init(JO_COLOR_Blue);
-    for (i = 0; i < 32; i++) {
+    for (i = 0; i < TOTAL_SONIC_FRAMES; i++) {
         sprites[i] = jo_sprite_add_rgb(sonic_frames[i], 48, 48);
     }
     load_act(0);
