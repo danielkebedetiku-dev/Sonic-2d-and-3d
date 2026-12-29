@@ -22,7 +22,7 @@ jobs:
       - name: Installera systemverktyg, Python, ImageMagick & genisoimage
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential genisoimage xorriso imagemagick python3-pil mame-tools
+          sudo apt-get install -y build-essential genisoimage xorriso imagemagick python3-pil
 
       - name: Konvertera sprites och Zones till Saturn
         run: |
@@ -30,7 +30,7 @@ jobs:
           mkdir -p jo_engine/Projects/SonicEngine/cd/SPRITES
           python3 tools/build_assets.py
 
-      - name: Kompilera Sonic Engine och paketera till .chd
+      - name: Kompilera Sonic Engine
         run: |
           set -e
           cp -r src/* jo_engine/Projects/SonicEngine/
@@ -44,10 +44,12 @@ jobs:
           ./compile.sh
           
           mkdir -p /tmp/release
-          chdman createcd -i game.iso -o /tmp/release/SonicSaturnEngine.chd
+          cp -f *.iso *.bin *.cue /tmp/release/ 2>/dev/null || true
+          rm -f /tmp/release/0.bin /tmp/release/game.ip.bin
+          ls -la /tmp/release/
 
-      - name: Ladda upp färdig Saturn-ROM (.chd)
+      - name: Ladda upp färdig Saturn-ROM
         uses: actions/upload-artifact@v4
         with:
           name: SonicSaturnEngine
-          path: /tmp/release/SonicSaturnEngine.chd
+          path: /tmp/release/*
