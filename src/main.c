@@ -1,15 +1,16 @@
 #include <jo/jo.h>
 #include "zones_data.h"
 
-/* Klassiska Sonic Physics konstanter (16.16 Fixed-Point för 60 FPS) */
-#define GRAVITY             JO_FIXED_0_21875
-#define JUMP_FORCE          JO_FIXED_6_5
-#define ACCEL               JO_FIXED_0_046875
-#define DECEL               JO_FIXED_0_5
-#define FRICTION            JO_FIXED_0_046875
-#define TOP_SPEED           JO_FIXED_6
-#define MAX_SPEED           JO_FIXED_16
-#define ROLL_FRICTION       JO_FIXED_0_0234375
+/* Klassiska Sonic Physics konstanter (16.16 Fixed-Point för Jo Engine C89) */
+#define GRAVITY             (14336)   /* 0.21875 * 65536 */
+#define JUMP_FORCE          (425984)  /* 6.5 * 65536 */
+#define ACCEL               (3072)    /* 0.046875 * 65536 */
+#define DECEL               (32768)   /* 0.5 * 65536 */
+#define FRICTION            (3072)    /* 0.046875 * 65536 */
+#define TOP_SPEED           (393216)  /* 6.0 * 65536 */
+#define MAX_SPEED           (1048576) /* 16.0 * 65536 */
+#define ROLL_FRICTION       (1536)    /* 0.0234375 * 65536 */
+#define SLOPE_MULT          (1024)    /* 0.015625 * 65536 */
 
 /* Animationsindex i SONIC.TGA-remsan */
 #define ANIM_IDLE_START     0
@@ -59,7 +60,7 @@ static const unsigned char *active_chunks = zone_ghz_chunks;
 static int active_chunks_size = sizeof(zone_ghz_chunks);
 static int layout_width = 56;
 static int layout_height = 8;
-static int current_act = 0; /* 0-2 = GHZ 1-3, 3-5 = SLZ 1-3 */
+static int current_act = 0;
 
 /* Zonpaletter */
 static jo_color sky_color;
@@ -67,7 +68,6 @@ static jo_color grass_top_color;
 static jo_color dirt_light_color;
 static jo_color dirt_dark_color;
 
-/* Laddar vald act (0-5) från Sonic 1-disassemblyn */
 void load_disasm_act(int act_index)
 {
     current_act = act_index % 6;
@@ -82,13 +82,11 @@ void load_disasm_act(int act_index)
         case 5: active_layout = zone_slz3; active_chunks = zone_slz_chunks; active_chunks_size = sizeof(zone_slz_chunks); break;
     }
 
-    /* Läs banans bredd och höjd i 256x256 chunks från de 2 första bytesen i layoutfilen */
     layout_width  = active_layout[0] + 1;
     layout_height = active_layout[1] + 1;
 
     if (current_act < 3)
     {
-        /* GREEN HILL ZONE PALETT */
         sky_color        = JO_COLOR_RGB(32, 96, 224);
         grass_top_color  = JO_COLOR_RGB(0, 208, 0);
         dirt_light_color = JO_COLOR_RGB(208, 128, 32);
@@ -96,14 +94,12 @@ void load_disasm_act(int act_index)
     }
     else
     {
-        /* STAR LIGHT ZONE PALETT */
         sky_color        = JO_COLOR_RGB(8, 8, 32);
         grass_top_color  = JO_COLOR_RGB(248, 216, 0);
         dirt_light_color = JO_COLOR_RGB(48, 64, 128);
         dirt_dark_color  = JO_COLOR_RGB(24, 32, 72);
     }
 
-    /* Startposition i Sonic 1 */
     sonic.x = jo_int2fixed(96);
     sonic.y = jo_int2fixed(256);
     sonic.vx = 0;
@@ -118,7 +114,6 @@ void load_disasm_act(int act_index)
     jo_clear_background(sky_color);
 }
 
-/* Hämtar 16-bitars block-ID och solid-flaggor vid en exakt världskoordinat (X, Y) */
 unsigned short get_disasm_block_at(int world_x, int world_y)
 {
     int chunk_x = world_x >> 8;
@@ -128,13 +123,11 @@ unsigned short get_disasm_block_at(int world_x, int world_y)
     if (chunk_x < 0 || chunk_x >= layout_width || chunk_y < 0 || chunk_y >= layout_height)
         return 0;
 
-    /* Läs chunk-ID ur level-layouten (bit 0-6 är chunk-nummer i Sonic 1) */
     layout_idx = 2 + (chunk_y * layout_width) + chunk_x;
     chunk_id = active_layout[layout_idx] & 0x7F;
     if (chunk_id == 0)
-        return 0; /* Tom himmel */
+        return 0;
 
-    /* Varje 256x256 chunk innehåller 16x16 blocks * 2 bytes = 512 bytes */
     chunk_offset = (chunk_id - 1) * 512;
     local_bx = (world_x >> 4) & 0x0F;
     local_by = (world_y >> 4) & 0x0F;
@@ -146,16 +139,13 @@ unsigned short get_disasm_block_at(int world_x, int world_y)
     return (unsigned short)((active_chunks[chunk_offset] << 8) | active_chunks[chunk_offset + 1]);
 }
 
-/* Kontrollerar om ett 16x16-block är solitt i Sonic 1 (bit 14 eller 15 satt) */
 bool is_block_solid(unsigned short block_word)
 {
     if ((block_word & 0x03FF) == 0)
         return false;
-    /* I Sonic 1 styr bit 14 (0x4000) och bit 15 (0x8000) soliditet */
     return ((block_word & 0xC000) != 0);
 }
 
-/* Hittar golvets Y-koordinat under Sonic genom att skanna nedåt genom disassembly-blocken */
 int get_disasm_floor_y(int world_x, int start_y)
 {
     int scan_y = (start_y >> 4) << 4;
@@ -186,18 +176,18 @@ void update_sonic_physics(void)
     int floor_y, floor_left, floor_right, slope;
     int max_world_x = (layout_width * 256) - 32;
     int max_world_y = (layout_height * 256) - 32;
+    int next_wx, side_offset;
+    jo_fixed launch;
 
     bool btn_jump = (jo_is_pad1_key_down(JO_KEY_A) || jo_is_pad1_key_down(JO_KEY_B) || jo_is_pad1_key_down(JO_KEY_C));
     bool btn_hold = (jo_is_pad1_key_pressed(JO_KEY_A) || jo_is_pad1_key_pressed(JO_KEY_B) || jo_is_pad1_key_pressed(JO_KEY_C));
 
-    /* Byt akt med START eller R */
     if (jo_is_pad1_key_down(JO_KEY_START) || jo_is_pad1_key_down(JO_KEY_R))
     {
         load_disasm_act(current_act + 1);
         return;
     }
 
-    /* 1. SPINDASH */
     if (sonic.state == STATE_SPINDASH)
     {
         if (jo_is_pad1_key_pressed(JO_KEY_DOWN))
@@ -212,14 +202,13 @@ void update_sonic_physics(void)
         }
         else
         {
-            jo_fixed launch = JO_FIXED_8 + (sonic.spindash_rev >> 1);
+            launch = JO_FIXED_8 + (sonic.spindash_rev >> 1);
             sonic.ground_speed = sonic.facing_left ? -launch : launch;
             sonic.state = STATE_ROLLING;
             sonic.spindash_rev = 0;
         }
     }
 
-    /* 2. SUPER PEEL-OUT */
     if (sonic.state == STATE_PEELOUT)
     {
         if (jo_is_pad1_key_pressed(JO_KEY_UP))
@@ -227,7 +216,7 @@ void update_sonic_physics(void)
             if (btn_jump)
             {
                 sonic.spindash_rev += JO_FIXED_2;
-                if (sonic.spindash_rev > JO_FIXED_12) sonic.spindash_rev = JO_FIXED_12;
+                if (sonic.spindash_rev > jo_int2fixed(12)) sonic.spindash_rev = jo_int2fixed(12);
             }
             return;
         }
@@ -235,14 +224,13 @@ void update_sonic_physics(void)
         {
             if (sonic.spindash_rev >= JO_FIXED_6)
             {
-                sonic.ground_speed = sonic.facing_left ? -JO_FIXED_12 : JO_FIXED_12;
+                sonic.ground_speed = sonic.facing_left ? -jo_int2fixed(12) : jo_int2fixed(12);
             }
             sonic.state = STATE_NORMAL;
             sonic.spindash_rev = 0;
         }
     }
 
-    /* 3. MARKRÖRELSE & SLUTTNINGAR */
     if (sonic.grounded)
     {
         if (sonic.ground_speed == 0)
@@ -261,7 +249,7 @@ void update_sonic_physics(void)
             }
         }
 
-        if (sonic.state == STATE_NORMAL && jo_is_pad1_key_pressed(JO_KEY_DOWN) && jo_abs(sonic.ground_speed) > JO_FIXED_1)
+        if (sonic.state == STATE_NORMAL && jo_is_pad1_key_pressed(JO_KEY_DOWN) && JO_ABS(sonic.ground_speed) > JO_FIXED_1)
         {
             sonic.state = STATE_ROLLING;
         }
@@ -270,7 +258,7 @@ void update_sonic_physics(void)
         floor_right = get_disasm_floor_y(wx + 8, wy + 8);
         slope = floor_right - floor_left;
         if (slope > -32 && slope < 32)
-            sonic.ground_speed += jo_fixed_mult(jo_int2fixed(slope), JO_FIXED_0_015625);
+            sonic.ground_speed += jo_fixed_mult(jo_int2fixed(slope), SLOPE_MULT);
 
         if (sonic.state != STATE_ROLLING)
         {
@@ -299,25 +287,26 @@ void update_sonic_physics(void)
                 }
                 else if (sonic.ground_speed < 0)
                 {
-                    sonic.ground_speed += FRICTION;if (sonic.ground_speed > 0) sonic.ground_speed = 0;
-}
-}
-}
-else
-{
-if (sonic.ground_speed > 0)
-{
-sonic.ground_speed -= ROLL_FRICTION;
-if (sonic.ground_speed <= 0) { sonic.ground_speed = 0; sonic.state = STATE_NORMAL; }
-}
-else if (sonic.ground_speed < 0)
-{
-sonic.ground_speed += ROLL_FRICTION;
-if (sonic.ground_speed >= 0) { sonic.ground_speed = 0; sonic.state = STATE_NORMAL; }
-}
-}
-if (sonic.ground_speed > MAX_SPEED) sonic.ground_speed = MAX_SPEED;
-if (sonic.ground_speed < -MAX_SPEED) sonic.ground_speed = -MAX_SPEED;
+                    sonic.ground_speed += FRICTION;
+                    if (sonic.ground_speed > 0) sonic.ground_speed = 0;
+                }
+            }
+        }
+        else
+        {
+            if (sonic.ground_speed > 0)
+            {
+                sonic.ground_speed -= ROLL_FRICTION;
+                if (sonic.ground_speed <= 0) { sonic.ground_speed = 0; sonic.state = STATE_NORMAL; }
+            }
+            else if (sonic.ground_speed < 0)
+            {
+                sonic.ground_speed += ROLL_FRICTION;
+                if (sonic.ground_speed >= 0) { sonic.ground_speed = 0; sonic.state = STATE_NORMAL; }
+            }
+        }
+
+        if (sonic.ground_speed > MAX_SPEED) sonic.ground_speed = MAX_SPEEDif (sonic.ground_speed < -MAX_SPEED) sonic.ground_speed = -MAX_SPEED;
 sonic.vx = sonic.ground_speed;
 if (btn_jump)
 {
@@ -342,9 +331,8 @@ if (!btn_hold && sonic.vy < -JO_FIXED_4)
 sonic.vy = -JO_FIXED_4;
 sonic.vy += GRAVITY;
 }
-/* Väggkollision i sidled mot disassembly-block */
-int next_wx = jo_fixed2int(sonic.x + sonic.vx);
-int side_offset = (sonic.vx >= 0) ? 10 : -10;
+next_wx = jo_fixed2int(sonic.x + sonic.vx);
+side_offset = (sonic.vx >= 0) ? 10 : -10;
 if (is_block_solid(get_disasm_block_at(next_wx + side_offset, wy + 8)))
 {
 sonic.vx = 0;
@@ -359,7 +347,6 @@ wy = jo_fixed2int(sonic.y);
 floor_y = get_disasm_floor_y(wx, wy + 16);
 if (sonic.grounded)
 {
-/* Om marken försvinner under Sonic (t.ex. vid ett stup), börja falla */
 if (floor_y - (wy + 24) > 20)
 {
 sonic.grounded = false;
@@ -377,13 +364,11 @@ sonic.grounded = true;
 sonic.ground_speed = sonic.vx;
 sonic.state = STATE_NORMAL;
 }
-/* Återställ om Sonic ramlar ner i ett bottenlöst hål */
 if (jo_fixed2int(sonic.y) > max_world_y)
 {
 load_disasm_act(current_act);
 return;
 }
-/* Följ Sonic med kameran i både X- och Y-led */
 sonic.camera_x = wx - 160;
 sonic.camera_y = jo_fixed2int(sonic.y) - 120;
 if (sonic.camera_x < 0) sonic.camera_x = 0;
@@ -393,7 +378,7 @@ if (sonic.camera_y > (layout_height * 256) - 224) sonic.camera_y = (layout_heigh
 }
 void update_sonic_animation(void)
 {
-int abs_speed = jo_fixed2int(jo_abs(sonic.ground_speed));
+int abs_speed = jo_fixed2int(JO_ABS(sonic.ground_speed));
 int delay = 6 - (abs_speed >> 1);
 if (delay < 1) delay = 1;
 sonic.anim_timer++;
@@ -462,22 +447,23 @@ sonic.current_frame = ANIM_WALK_START;
 }
 }
 }
-/* Ritar ut alla synliga 16x16-block från den riktiga Sonic 1-disassemblyn */
 void draw_disasm_level(void)
 {
 int start_bx = sonic.camera_x >> 4;
 int start_by = sonic.camera_y >> 4;
 int offset_x = sonic.camera_x & 0x0F;
 int offset_y = sonic.camera_y & 0x0F;
-int bx, by;
-/* Stjärnor i Star Light Zone */
+int bx, by, s, sx, sy, y_end, y_start, x_start, x_end, py;
+int world_x, world_y;
+unsigned short blk;
+bool solid, top_solid;
+jo_color col;
 if (current_act >= 3)
 {
-int s;
 for (s = 0; s < 20; s++)
 {
-int sx = ((s * 73) - (sonic.camera_x >> 2)) % 320;
-int sy = 25 + ((s * 37) % 140);
+sx = ((s * 73) - (sonic.camera_x >> 2)) % 320;
+sy = 25 + ((s * 37) % 140);
 if (sx < 0) sx += 320;
 jo_draw_background_line(sx, sy, sx + 1, sy, JO_COLOR_White);
 }
@@ -486,23 +472,22 @@ for (by = 0; by <= 14; by++)
 {
 for (bx = 0; bx <= 20; bx++)
 {
-int world_x = (start_bx + bx) << 4;
-int world_y = (start_by + by) << 4;
-unsigned short blk = get_disasm_block_at(world_x, world_y);
+world_x = (start_bx + bx) << 4;
+world_y = (start_by + by) << 4;
+blk = get_disasm_block_at(world_x, world_y);
 if ((blk & 0x03FF) != 0)
 {
-int sx = (bx << 4) - offset_x;
-int sy = (by << 4) - offset_y;
-int y_end = (sy + 15 < 224) ? sy + 15 : 223;
-int y_start = (sy < 0) ? 0 : sy;
-int x_start = (sx < 0) ? 0 : sx;
-int x_end = (sx + 15 < 320) ? sx + 15 : 319;
-int py;
+sx = (bx << 4) - offset_x;
+sy = (by << 4) - offset_y;
+y_end = (sy + 15 < 224) ? sy + 15 : 223;
+y_start = (sy < 0) ? 0 : sy;
+x_start = (sx < 0) ? 0 : sx;
+x_end = (sx + 15 < 320) ? sx + 15 : 319;
 if (x_start <= x_end && y_start <= y_end)
 {
-bool solid = is_block_solid(blk);
-bool top_solid = is_block_solid(get_disasm_block_at(world_x, world_y - 16));
-jo_color col = (((start_bx + bx) + (start_by + by)) % 2 == 0) ? dirt_light_color : dirt_dark_color;
+solid = is_block_solid(blk);
+top_solid = is_block_solid(get_disasm_block_at(world_x, world_y - 16));
+col = (((start_bx + bx) + (start_by + by)) % 2 == 0) ? dirt_light_color : dirt_dark_color;
 for (py = y_start; py <= y_end; py++)
 {
 if (solid && !top_solid && py < sy + 4)
