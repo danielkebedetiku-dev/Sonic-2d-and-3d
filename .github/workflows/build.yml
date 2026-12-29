@@ -19,10 +19,10 @@ jobs:
           repository: johannes-fetz/joengine
           path: jo_engine
 
-      - name: Installera systemverktyg, Python & ImageMagick
+      - name: Installera systemverktyg, Python, ImageMagick & chdman
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential xorriso imagemagick python3-pil
+          sudo apt-get install -y build-essential xorriso imagemagick python3-pil mame-tools
 
       - name: Konvertera sprites och Zones till Saturn
         run: |
@@ -30,7 +30,7 @@ jobs:
           mkdir -p jo_engine/Projects/SonicEngine/cd/SPRITES
           python3 tools/build_assets.py
 
-      - name: Kompilera Sonic Engine
+      - name: Kompilera Sonic Engine och paketera till .chd (en fil)
         run: |
           cp -r src/* jo_engine/Projects/SonicEngine/
           cp Makefile jo_engine/Projects/SonicEngine/
@@ -40,10 +40,12 @@ jobs:
           ./compile.sh
           
           mkdir -p /tmp/release
-          xorriso -as mkisofs -o /tmp/release/SonicSaturnEngine.iso -V "SONIC_SATURN" -G ../../Compiler/COMMON/IP.BIN -joliet -rock cd/
+          CUE_FILE=$(find . -maxdepth 2 -name "*.cue" | head -n 1)
+          echo "Hittade CUE: $CUE_FILE"
+          chdman createcd -i "$CUE_FILE" -o /tmp/release/SonicSaturnEngine.chd
 
-      - name: Ladda upp färdig Saturn-ROM (en fil)
+      - name: Ladda upp färdig Saturn-ROM (.chd)
         uses: actions/upload-artifact@v4
         with:
           name: SonicSaturnEngine
-          path: /tmp/release/SonicSaturnEngine.iso
+          path: /tmp/release/SonicSaturnEngine.chd
