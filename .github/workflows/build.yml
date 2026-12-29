@@ -1,0 +1,60 @@
+name: Build Sega Saturn Sonic Engine
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch: # Gör att du kan starta bygget manuellt i GitHub-appen på iOS
+
+jobs:
+  build-saturn:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checka ut din kod
+        uses: actions/checkout@v4
+
+      - name: Installera systemverktyg för kompilering
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential wget unzip xorriso p7zip-full libmpc-dev libmpfr-dev libgmp-dev texinfo
+
+      - name: Ladda ner senaste Jo Engine
+        run: |
+          git clone --depth 1 https://github.com /tmp/joengine
+
+      - name: Cachea SH-2 kompilatorn (gör framtida byggen snabba)
+        id: cache-toolchain
+        uses: actions/cache@v4
+        with:
+          path: /tmp/joengine/Compiler/LINUX
+          key: sh2-toolchain-v1
+
+      - name: Bygg SH-2 Toolchain (körs bara första gången)
+        if: steps.cache-toolchain.outputs.cache-hit != 'true'
+        run: |
+          cd /tmp/joengine/Compiler/LINUX
+          chmod +x build_toolchain.sh
+          ./build_toolchain.sh
+
+      - name: Kompilera Sonic Engine
+        run: |
+          # Kopiera din källkod till en projektmapp inuti Jo Engine
+          mkdir -p /tmp/joengine/Projects/SonicEngine
+          cp -r src/* /tmp/joengine/Projects/SonicEngine/
+          cp Makefile /tmp/joengine/Projects/SonicEngine/
+          
+          cd /tmp/joengine/Projects/SonicEngine
+          chmod +x /tmp/joengine/Compiler/LINUX/compile.sh
+          make clean
+          make
+
+      - name: Ladda upp färdig Saturn-ROM (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonic-saturn-build
+          path: |
+            /tmp/joengine/Projects/SonicEngine/*.bin
+            /tmp/joengine/Projects/SonicEngine/*.cue
+            /tmp/joengine/Projects/SonicEngine/*.iso
