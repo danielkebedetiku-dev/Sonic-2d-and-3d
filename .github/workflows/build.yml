@@ -38,14 +38,12 @@ jobs:
           cd jo_engine/Projects/SonicEngine
           chmod +x compile.sh
           ./compile.sh
-          find ../../ -name "*.bin" -o -name "*.cue" -o -name "*.iso"
+          
+          mkdir -p /tmp/release
+          xorriso -as mkisofs -o /tmp/release/SonicSaturnEngine.iso -V "SONIC_SATURN" -G ../../Compiler/COMMON/IP.BIN -joliet -rock cd/
 
-      - name: Ladda upp färdig Saturn-ROM
+      - name: Ladda upp färdig Saturn-ROM (en fil)
         uses: actions/upload-artifact@v4
         with:
-          name: sonic-saturn-build
-          path: |
-            jo_engine/**/*.bin
-            jo_engine/**/*.cue
-            jo_engine/**/*.iso
-            !jo_engine/Compiler/**/*
+          name: SonicSaturnEngine
+          path: /tmp/release/SonicSaturnEngine.iso
