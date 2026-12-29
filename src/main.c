@@ -1,4 +1,3 @@
-#include <stdio.h>
 #include "sonic_engine.h"
 
 void update_game(void)
@@ -10,12 +9,12 @@ void update_game(void)
 
     /* Spindash (NER + Hopp) & Peelout (UPP + Hopp) */
     if (p1.state == 3) {
-        if (jo_is_pad1_key_pressed(JO_KEY_DOWN)) { if (jmp && p1.rev < JO_FIXED_8) p1.rev += JO_FIXED_2; return; }
-        p1.gsp = p1.left ? -(JO_FIXED_8 + (p1.rev >> 1)) : (JO_FIXED_8 + (p1.rev >> 1));
+        if (jo_is_pad1_key_pressed(JO_KEY_DOWN)) { if (jmp && p1.rev < jo_int2fixed(8)) p1.rev += JO_FIXED_2; return; }
+        p1.gsp = p1.left ? -(jo_int2fixed(8) + (p1.rev >> 1)) : (jo_int2fixed(8) + (p1.rev >> 1));
         p1.state = 2; p1.rev = 0;
     } else if (p1.state == 4) {
         if (jo_is_pad1_key_pressed(JO_KEY_UP)) { if (jmp && p1.rev < jo_int2fixed(12)) p1.rev += JO_FIXED_2; return; }
-        if (p1.rev >= JO_FIXED_6) p1.gsp = p1.left ? -jo_int2fixed(12) : jo_int2fixed(12);
+        if (p1.rev >= jo_int2fixed(6)) p1.gsp = p1.left ? -jo_int2fixed(12) : jo_int2fixed(12);
         p1.state = 0; p1.rev = 0;
     }
 
@@ -59,7 +58,6 @@ void update_game(void)
     p1.cam_x = JO_MAX(0, JO_MIN(wx - 160, lw * 256 - 320));
     p1.cam_y = JO_MAX(0, JO_MIN(wy - 120, lh * 256 - 224));
 
-    /* Animationer */
     spd = jo_fixed2int(JO_ABS(p1.gsp));
     p1.timer++;
     if (p1.state == 3) p1.frame = 25 + ((p1.timer >> 1) % 4);
@@ -73,7 +71,6 @@ void update_game(void)
 void draw_game(void)
 {
     int bx, by, py, sx, sy, wx, wy;
-    jo_printf(1, 1, "%s ACT %d (60FPS)", act < 3 ? "GREEN HILL" : "STAR LIGHT", (act % 3) + 1);
     for (by = 0; by <= 14; by++) {
         for (bx = 0; bx <= 20; bx++) {
             wx = ((p1.cam_x >> 4) + bx) << 4; wy = ((p1.cam_y >> 4) + by) << 4;
@@ -99,8 +96,8 @@ void jo_main(void)
     char fn[16];
     jo_core_init(JO_COLOR_Blue);
     for (i = 0; i < 32; i++) {
-        sprintf(fn, "SONIC%d.TGA", i);
-        sprites[i] = jo_sprite_add_tga("SPRITES", fn, JO_COLOR_Green);
+        jo_sprintf(fn, "SONIC%d.BIN", i);
+        sprites[i] = jo_sprite_add_bin("SPRITES", fn, 48, 48);
     }
     load_act(0);
     jo_core_add_callback(loop);
