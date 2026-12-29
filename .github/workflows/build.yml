@@ -34,12 +34,12 @@ jobs:
         run: |
           set -e
           cp -r src/* jo_engine/Projects/SonicEngine/
+          cp Makefile jo_engine/Projects/SonicEngine/
           chmod -R +x jo_engine/Compiler/
           cd jo_engine/Projects/SonicEngine
           
-          # Aktivera TGA och 3D i Jo Engines standard-Makefile
-          sed -i 's/JO_COMPILE_WITH_TGA_MODULE = 0/JO_COMPILE_WITH_TGA_MODULE = 1/g' Makefile
-          sed -i 's/JO_COMPILE_WITH_3D_MODULE = 0/JO_COMPILE_WITH_3D_MODULE = 1/g' Makefile
+          # Rätta sökvägen till Jo Engine i din Makefile
+          sed -i 's|../../jo_engine|../..|g' Makefile
           
           chmod +x compile.sh
           ./compile.sh
@@ -54,3 +54,4 @@ jobs:
         with:
           name: SonicSaturnEngine
           path: /tmp/release/SonicSaturnEngine.chd
+
