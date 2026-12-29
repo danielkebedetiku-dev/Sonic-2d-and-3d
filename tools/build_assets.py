@@ -43,133 +43,16 @@ if files:
                 if pixels[px, py] == bg_color:
                     pixels[px, py] = (0, 255, 0)
         canvas.paste(crop, ((48 - crop.width) // 2, 48 - crop.height))
-        canvas.save(f"/tmp/s_{idx}.png")
-        subprocess.run([
-            "convert", f"/tmp/s_{idx}.png",
-            "-alpha", "off", "-type", "TrueColor", "-compress", "None",
-            f"jo_engine/Projects/SonicEngine/cd/SPRITES/SONIC{idx}.TGA"
-        ])
-
-def decompress_kosinski(data):
-    out = bytearray()
-    pos = 0
-    def read_desc():
-        nonlocal pos
-        val = data[pos] | (data[pos+1] << 8)
-        pos += 2
-        return val
-    desc = read_desc()
-    bits_left = 16
-    def get_bit():
-        nonlocal desc, bits_left
-        bit = desc & 1
-        desc >>= 1
-        bits_left -= 1
-        if bits_left == 0:
-            desc = read_desc()
-            bits_left = 16
-        return bit
-    while pos < len(data):
-        if get_bit() == 1:
-            out.append(data[pos])
-            pos += 1
-        else:
-            if get_bit() == 0:
-                length = ((get_bit() << 1) | get_bit()) + 2
-                offset = data[pos] - 256
-                pos += 1
-            else:
-                low, high = data[pos], data[pos+1]
-                pos += 2
-                offset = (((high & 0xF8) << 5) | low) - 8192
-                length = high & 0x07
-                if length == 0:
-                    length = data[pos]
-                    pos += 1
-                    if length == 0: break
-                    if length == 1: continue
-                    length += 1
+        # Konvertera direkt till Sega Saturn 15-bit RGB555 (.BIN) med 0x0000 som transparens
+        cpix = canvas.load()
+        bin_data = bytearray()
+        for py in range(48):
+            for px in range(48):
+                r, g, b = cpix[px, py]
+                if r < 16 and g > 240 and b < 16:
+                    val = 0x0000 # Transparent pixel på Saturn
                 else:
-                    length += 2
-            for _ in range(length):
-                out.append(out[len(out) + offset])
-    return bytes(out)
-
-def decompress_enigma(data):
-    out = bytearray()
-    packet_bits, render_flags = data[0], data[1]
-    inc_word = (data[2] << 8) | data[3]
-    common_word = (data[4] << 8) | data[5]
-    pos, bit_buf, bits_in_buf = 6, 0, 0
-    def get_bits(n):
-        nonlocal pos, bit_buf, bits_in_buf
-        while bits_in_buf < n:
-            b = data[pos] if pos < len(data) else 0
-            pos += 1
-            bit_buf = (bit_buf << 8) | b
-            bits_in_buf += 8
-        bits_in_buf -= n
-        val = (bit_buf >> bits_in_buf) & ((1 << n) - 1)
-        bit_buf &= (1 << bits_in_buf) - 1
-        return val
-    def read_inline():
-        flags = 0
-        for mask in [0x10, 0x08, 0x04, 0x02, 0x01]:
-            if (render_flags & mask) and get_bits(1):
-                flags |= (mask << 11)
-        return flags | get_bits(packet_bits)
-    while True:
-        if get_bits(1) == 0:
-            mode = get_bits(1)
-            count = get_bits(4) + 1
-            for _ in range(count):
-                out.extend(struct.pack(">H", inc_word if mode == 0 else common_word))
-                if mode == 0: inc_word = (inc_word + 1) & 0xFFFF
-        else:
-            mode = get_bits(2)
-            count = get_bits(4) + 1
-            if mode == 3 and count == 16: break
-            if mode == 0:
-                val = read_inline()
-                for _ in range(count): out.extend(struct.pack(">H", val))
-            elif mode == 1:
-                val = read_inline()
-                for _ in range(count):
-                    out.extend(struct.pack(">H", val))
-                    val = (val + 1) & 0xFFFF
-            elif mode == 2:
-                val = read_inline()
-                for _ in range(count):
-                    out.extend(struct.pack(">H", val))
-                    val = (val - 1) & 0xFFFF
-            elif mode == 3:
-                for _ in range(count): out.extend(struct.pack(">H", read_inline()))
-    return bytes(out)
-
-zone_files = []
-for folder in ["Zones", "zones"]:
-    if os.path.isdir(folder):
-        for ext in ["*.bin", "*.BIN", "*.kos", "*.KOS", "*.eni", "*.ENI"]:
-            zone_files.extend(glob.glob(os.path.join(folder, ext)))
-
-with open("jo_engine/Projects/SonicEngine/zones_data.h", "w") as out_h:
-    out_h.write("#ifndef ZONES_DATA_H\n#define ZONES_DATA_H\n\n")
-    for zfile in sorted(set(zone_files)):
-        fname = os.path.basename(zfile)
-        base, ext = os.path.splitext(fname)
-        ext_low = ext.lower()
-        c_name = "zone_" + "".join(c if c.isalnum() else "_" for c in base).lower()
-        if ext_low == ".kos": c_name += "_chunks"
-        elif ext_low == ".eni": c_name += "_blocks"
-        with open(zfile, "rb") as f:
-            raw = f.read()
-        if ext_low == ".kos" or "256" in base:
-            try: raw = decompress_kosinski(raw)
-            except Exception as e: print(f"Varning Kosinski {zfile}: {e}")
-        elif ext_low == ".eni" or "16" in base:
-            try: raw = decompress_enigma(raw)
-            except Exception as e: print(f"Varning Enigma {zfile}: {e}")
-        hex_vals = ", ".join(f"0x{b:02X}" for b in raw)
-        out_h.write(f"static const unsigned char {c_name}[{len(raw)}] = {{\n    {hex_vals}\n}};\n\n")
-        print(f"Exporterade {zfile} -> {c_name} ({len(raw)} bytes)")
-    out_h.write("#endif\n")
+                    val = 0x8000 | ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3)
+                bin_data.extend(struct.pack(">H", val))
+        with open(f"jo_engine/Projects/SonicEngine/cd/SPRITES/SONIC{idx}.BIN", "wb") as bf:
+            bf.write(bin_data)
