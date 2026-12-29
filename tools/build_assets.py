@@ -32,26 +32,23 @@ if files:
                     sprites.append((min_y // 40, min_x, min_y, max_x + 1, max_y + 1))
 
     sprites.sort(key=lambda s: (s[0], s[1]))
-    count = min(len(sprites), 64)
-    strip = Image.new("RGB", (48 * count, 48), (0, 255, 0))
+    count = min(len(sprites), 32)
     for idx in range(count):
         _, x1, y1, x2, y2 = sprites[idx]
         crop = play_area.crop((x1, y1, x2, y2))
+        canvas = Image.new("RGB", (48, 48), (0, 255, 0))
         pixels = crop.load()
         for py in range(crop.height):
             for px in range(crop.width):
                 if pixels[px, py] == bg_color:
                     pixels[px, py] = (0, 255, 0)
-        ox = (idx * 48) + (48 - crop.width) // 2
-        oy = 48 - crop.height
-        strip.paste(crop, (ox, oy))
-
-    strip.save("/tmp/sonic_strip.png")
-    subprocess.run([
-        "convert", "/tmp/sonic_strip.png",
-        "-alpha", "off", "-type", "TrueColor", "-compress", "None",
-        "jo_engine/Projects/SonicEngine/cd/SPRITES/SONIC.TGA"
-    ])
+        canvas.paste(crop, ((48 - crop.width) // 2, 48 - crop.height))
+        canvas.save(f"/tmp/s_{idx}.png")
+        subprocess.run([
+            "convert", f"/tmp/s_{idx}.png",
+            "-alpha", "off", "-type", "TrueColor", "-compress", "None",
+            f"jo_engine/Projects/SonicEngine/cd/SPRITES/SONIC{idx}.TGA"
+        ])
 
 def decompress_kosinski(data):
     out = bytearray()
