@@ -13,33 +13,34 @@ jobs:
       - name: Checka ut din kod
         uses: actions/checkout@v4
 
+      - name: Ladda ner senaste Jo Engine
+        uses: actions/checkout@v4
+        with:
+          repository: johannes-fetz/joengine
+          path: jo_engine
+
       - name: Installera systemverktyg, Python & ImageMagick
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential wget unzip xorriso p7zip-full libmpc-dev libmpfr-dev libgmp-dev texinfo imagemagick python3-pil
 
-      - name: Ladda ner senaste Jo Engine
-        run: |
-          REPO_URL="https://github.com"
-          git clone --depth 1 "$REPO_URL" /tmp/joengine
-
       - name: Cachea SH-2 kompilatorn
         id: cache-toolchain
         uses: actions/cache@v4
         with:
-          path: /tmp/joengine/Compiler/LINUX
+          path: jo_engine/Compiler/LINUX
           key: sh2-toolchain-v1
 
       - name: Bygg SH-2 Toolchain (bara första gången)
         if: steps.cache-toolchain.outputs.cache-hit != 'true'
         run: |
-          cd /tmp/joengine/Compiler/LINUX
+          cd jo_engine/Compiler/LINUX
           chmod +x build_toolchain.sh
           ./build_toolchain.sh
 
       - name: Klipp ut och lägg alla Sonic-sprites i en enda rad (SONIC.TGA)
         run: |
-          mkdir -p /tmp/joengine/Projects/SonicEngine/cd/SPRITES
+          mkdir -p jo_engine/Projects/SonicEngine/cd/SPRITES
           python3 - << 'EOF'
           import glob, subprocess
           from PIL import Image
@@ -96,18 +97,18 @@ jobs:
           subprocess.run([
               "convert", "/tmp/sonic_strip.png",
               "-alpha", "off", "-type", "TrueColor", "-compress", "None",
-              "/tmp/joengine/Projects/SonicEngine/cd/SPRITES/SONIC.TGA"
+              "jo_engine/Projects/SonicEngine/cd/SPRITES/SONIC.TGA"
           ])
           print(f"Skapade SONIC.TGA i en rad med {count} frames!")
           EOF
 
       - name: Kompilera Sonic Engine
         run: |
-          cp -r src/* /tmp/joengine/Projects/SonicEngine/
-          cp Makefile /tmp/joengine/Projects/SonicEngine/
+          cp -r src/* jo_engine/Projects/SonicEngine/
+          cp Makefile jo_engine/Projects/SonicEngine/
           
-          cd /tmp/joengine/Projects/SonicEngine
-          chmod +x /tmp/joengine/Compiler/LINUX/compile.sh
+          cd jo_engine/Projects/SonicEngine
+          chmod +x ../../Compiler/LINUX/compile.sh
           make clean
           make
 
@@ -116,6 +117,6 @@ jobs:
         with:
           name: sonic-saturn-build
           path: |
-            /tmp/joengine/Projects/SonicEngine/*.bin
-            /tmp/joengine/Projects/SonicEngine/*.cue
-            /tmp/joengine/Projects/SonicEngine/*.iso
+            jo_engine/Projects/SonicEngine/*.bin
+            jo_engine/Projects/SonicEngine/*.cue
+            jo_engine/Projects/SonicEngine/*.iso
