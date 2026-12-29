@@ -20,7 +20,8 @@ jobs:
 
       - name: Ladda ner senaste Jo Engine
         run: |
-          git clone --depth 1 https://github.com /tmp/joengine
+          REPO_URL="https://github.com"
+          git clone --depth 1 "$REPO_URL" /tmp/joengine
 
       - name: Cachea SH-2 kompilatorn
         id: cache-toolchain
