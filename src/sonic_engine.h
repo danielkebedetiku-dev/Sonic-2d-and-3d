@@ -1,3 +1,4 @@
+
 #ifndef SONIC_ENGINE_H
 #define SONIC_ENGINE_H
 
@@ -20,7 +21,7 @@ typedef struct {
 } Sonic;
 
 static Sonic p1;
-static int sprites[64];
+static int sprites[96];
 static const unsigned char *lay = zone_ghz1;
 static const unsigned char *chk = zone_ghz_chunks;
 static int chk_sz = sizeof(zone_ghz_chunks);
@@ -41,9 +42,13 @@ static void load_act(int a)
     c_top = (act < 3) ? JO_COLOR_RGB(0,208,0) : JO_COLOR_RGB(248,216,0);
     c_d1  = (act < 3) ? JO_COLOR_RGB(208,128,32) : JO_COLOR_RGB(48,64,128);
     c_d2  = (act < 3) ? JO_COLOR_RGB(128,64,0) : JO_COLOR_RGB(24,32,72);
-    p1.x = jo_int2fixed(96); p1.y = jo_int2fixed(256);
+
+    if (act < 3) { p1.x = jo_int2fixed(96); p1.y = jo_int2fixed(896); }
+    else         { p1.x = jo_int2fixed(64); p1.y = jo_int2fixed(640); }
+
     p1.vx = p1.vy = p1.gsp = p1.rev = 0;
-    p1.grounded = false; p1.state = 0; p1.cam_x = 0; p1.cam_y = 160;
+    p1.grounded = false; p1.state = 0;
+    p1.cam_x = 0; p1.cam_y = jo_fixed2int(p1.y) - 120;
     jo_clear_background(c_sky);
 }
 
@@ -60,7 +65,7 @@ static unsigned short get_blk(int wx, int wy)
 
 static int get_floor(int wx, int sy)
 {
-    int y = (sy >> 4) << 4, lim = y + 128;
+    int y = (sy >> 4) << 4, lim = y + 160;
     for (; y < lim; y += 16)
         if ((get_blk(wx, y) & 0xC000) && (get_blk(wx, y) & 0x03FF)) return y;
     return lh * 256;
