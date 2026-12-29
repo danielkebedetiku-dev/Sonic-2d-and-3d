@@ -13,7 +13,7 @@ jobs:
       - name: Checka ut din kod
         uses: actions/checkout@v4
 
-      - name: Ladda ner senaste Jo Engine
+      - name: Ladda ner senaste Jo Engine (inkl. färdig SH-2 kompilator)
         uses: actions/checkout@v4
         with:
           repository: johannes-fetz/joengine
@@ -22,21 +22,7 @@ jobs:
       - name: Installera systemverktyg, Python & ImageMagick
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential wget unzip xorriso p7zip-full libmpc-dev libmpfr-dev libgmp-dev texinfo imagemagick python3-pil
-
-      - name: Cachea SH-2 kompilatorn
-        id: cache-toolchain
-        uses: actions/cache@v4
-        with:
-          path: jo_engine/Compiler/LINUX
-          key: sh2-toolchain-v1
-
-      - name: Bygg SH-2 Toolchain (bara första gången)
-        if: steps.cache-toolchain.outputs.cache-hit != 'true'
-        run: |
-          cd jo_engine/Compiler/LINUX
-          chmod +x build_toolchain.sh
-          ./build_toolchain.sh
+          sudo apt-get install -y build-essential xorriso imagemagick python3-pil
 
       - name: Klipp ut och lägg alla Sonic-sprites i en enda rad (SONIC.TGA)
         run: |
@@ -109,8 +95,7 @@ jobs:
           
           cd jo_engine/Projects/SonicEngine
           chmod +x ../../Compiler/LINUX/compile.sh
-          make clean
-          make
+          ./../../Compiler/LINUX/compile.sh
 
       - name: Ladda upp färdig Saturn-ROM
         uses: actions/upload-artifact@v4
