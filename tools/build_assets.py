@@ -31,10 +31,11 @@ with open("jo_engine/Projects/SonicEngine/sonic_sprites.h", "w") as sh_out:
                                     stack.append((nx, ny))
                     sw, sh = max_x - min_x + 1, max_y - min_y + 1
                     if 16 <= sw <= 64 and 20 <= sh <= 64:
-                        sprites.append((min_y // 40, min_x, min_y, max_x + 1, max_y + 1))
+                        sprites.append((min_y // 50, min_x, min_y, max_x + 1, max_y + 1))
 
         sprites.sort(key=lambda s: (s[0], s[1]))
-        count = min(len(sprites), 32)
+        count = min(len(sprites), 96)
+        sh_out.write(f"#define TOTAL_SONIC_FRAMES {count}\n")
         sh_out.write(f"static const jo_color sonic_frames[{count}][2304] = {{\n")
         for idx in range(count):
             _, x1, y1, x2, y2 = sprites[idx]
@@ -58,6 +59,8 @@ with open("jo_engine/Projects/SonicEngine/sonic_sprites.h", "w") as sh_out:
                         vals.append(f"0x{val:04X}")
             sh_out.write("    { " + ", ".join(vals) + " },\n")
         sh_out.write("};\n")
+    else:
+        sh_out.write("#define TOTAL_SONIC_FRAMES 1\nstatic const jo_color sonic_frames[1][2304] = {{0}};\n")
     sh_out.write("#endif\n")
 
 def decompress_kosinski(data):
